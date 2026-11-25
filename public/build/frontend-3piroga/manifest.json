@@ -13,13 +13,13 @@
     "src": "packages/frontend-3piroga/resources/fonts/intro/intro_regular.ttf"
   },
   "packages/frontend-3piroga/resources/js/alpine/checkout.js": {
-    "file": "assets/checkout-9zLk_oJq.js",
+    "file": "assets/checkout-Cqt12Dzh.js",
     "name": "checkout",
     "src": "packages/frontend-3piroga/resources/js/alpine/checkout.js",
     "isDynamicEntry": true
   },
   "packages/frontend-3piroga/resources/js/app.js": {
-    "file": "assets/app-j-uFl0XX.js",
+    "file": "assets/app-CEsHggnv.js",
     "name": "app",
     "src": "packages/frontend-3piroga/resources/js/app.js",
     "isEntry": true,

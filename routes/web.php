@@ -60,6 +60,8 @@ Route::post('/checkout/payparts-options', [CheckoutController::class, 'paypartsO
 Route::post('/checkout/check-promo-conditions', [CheckoutController::class, 'checkPromoConditionsAjax'])
     ->name('checkout.check-promo-conditions');
 Route::get('/checkout/{order}/pay/liqpay', [CheckoutController::class, 'payLiqPay'])->name('checkout.pay.liqpay');
+Route::get('/checkout/{order}/pay/liqpay/result', [CheckoutController::class, 'liqPayResult'])
+    ->name('checkout.pay.liqpay.result');
 Route::post('/checkout/{order}/pay/liqpay/email', [CheckoutController::class, 'saveLiqPayEmail'])
     ->name('checkout.pay.liqpay.email');
 Route::get('/checkout/{order}/pay/payparts', [CheckoutController::class, 'payPayparts'])->name('checkout.pay.payparts');

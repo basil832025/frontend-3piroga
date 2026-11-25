@@ -1,5 +1,5 @@
 <div class="space-y-2"
-     x-data="promoComponent(@js($appliedCouponCode ?? ''), @js($appliedCouponDiscount ?? 0))"
+     x-data="promoComponent(@js($appliedCouponCode ?? ''), @js($appliedCouponDiscount ?? 0), @js($appliedCouponGift ?? null))"
 >
     <div class="checkout-section-title">
         {{ st('cart.promo.title', 'У вас є промокод?') }}
@@ -46,6 +46,13 @@
             <span x-text="coupon"></span> —
             {{ st('cart.promo.discount_word', 'знижка') }}
             <span x-text="discount"></span>
+            {{ st('cart.summary.currency_short', 'грн') }}
+        </div>
+    </template>
+
+    <template x-if="gift">
+        <div class="text-sm font-semibold text-green-600">
+            <span x-text="gift.name"></span> — <span x-text="gift.price"></span>
             {{ st('cart.summary.currency_short', 'грн') }}
         </div>
     </template>

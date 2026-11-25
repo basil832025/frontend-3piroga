@@ -778,6 +778,9 @@ window.availablePromosComponent = function (initialSelected) {
                     if (!data.ok) return;
 
                     const returnedCoupon = String(data.coupon_code || '').trim();
+                    if (Object.prototype.hasOwnProperty.call(data, 'gift')) {
+                        window.dispatchEvent(new CustomEvent('checkout-coupon-gift', { detail: data.gift }));
+                    }
                     if (returnedCoupon) {
                         window.checkoutAppliedCouponCode = returnedCoupon;
                         const appliedInput = document.querySelector('[name="coupon_applied"]');
@@ -982,20 +985,31 @@ window.addEventListener('update-promo-status', (event) => {
  * Promos: coupon (promo code)
  * ======================================================= */
 
-window.promoComponent = function (initialCoupon = '', initialDiscount = 0) {
+window.promoComponent = function (initialCoupon = '', initialDiscount = 0, initialGift = null) {
     return {
         coupon: String(initialCoupon || ''),
         applied: String(initialCoupon || '').trim() !== '',
         discount: Number(initialDiscount || 0),
+        gift: initialGift,
+
+        setGift(gift) {
+            this.gift = gift;
+            window.checkoutTotals.giftPrice = Number(gift?.price || 0);
+            window.checkoutTotals.render();
+        },
         error: '',
 
         init() {
+            window.addEventListener('checkout-coupon-gift', (event) => this.setGift(event.detail));
             window.addEventListener('checkout-coupon-cleared', () => {
+                this.setGift(null);
                 this.coupon = '';
                 this.applied = false;
                 this.discount = 0;
                 this.error = '';
             });
+
+            if (this.gift) this.setGift(this.gift);
 
             const code = String(this.coupon || '').trim();
             if (!code) return;
@@ -1026,6 +1040,7 @@ window.promoComponent = function (initialCoupon = '', initialDiscount = 0) {
                 });
 
                 const res = await response.json();
+                this.setGift(res.ok ? (res.gift || null) : null);
 
                 if (!res.ok) {
                     this.error = res.mess;
@@ -1076,6 +1091,7 @@ window.promoComponent = function (initialCoupon = '', initialDiscount = 0) {
 
 window.checkoutTotals = {
     promoDiscount: 0,
+    giftPrice: 0,
     baseDiscount: null,
     shipping: 0,
 
@@ -1094,7 +1110,7 @@ window.checkoutTotals = {
     getDeliveryBase() {
         const { sub, disc, bonus } = this.readBase();
 
-        return Math.max(sub - disc - bonus - (this.promoDiscount || 0), 0);
+        return Math.max(sub - disc - bonus - (this.promoDiscount || 0), 0) + this.giftPrice;
     },
 
     setShipping(v) {
