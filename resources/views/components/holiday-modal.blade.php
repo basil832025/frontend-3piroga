@@ -77,7 +77,11 @@
                 </div>
 
                 <div class="prose prose-sm mx-auto mt-3 max-w-none text-center leading-[22px] text-[#4B5563] prose-p:my-2 prose-strong:text-[#272828] prose-a:text-[#FF7500] prose-a:no-underline hover:prose-a:underline prose-ul:my-2 prose-ul:list-position-inside prose-ul:pl-0 prose-ol:my-2 prose-ol:list-position-inside prose-ol:pl-0">
-                    {!! $message !!}
+                    @if (data_get($holidayNotice, 'plain_text'))
+                        {!! nl2br(e($message)) !!}
+                    @else
+                        {!! $message !!}
+                    @endif
                 </div>
 
                 @if ($isCheckout)

@@ -25,7 +25,7 @@
 @section('title', $title)
 
 @section('content')
-    <div class="mx-auto max-w-xl px-4 py-10">
+    <div class="mx-auto desk:w-[1208px] max-w-full px-2 py-6">
         <h1 class="mb-4 text-2xl font-semibold">{{ $title }}</h1>
         <p class="mb-6">{{ $message }}</p>
 

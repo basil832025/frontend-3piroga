@@ -243,6 +243,19 @@
         'id' => $activeHolidayNotice->id,
         'comment' => $activeHolidayNotice->localizedComment(app()->getLocale()),
     ] : null;
+
+    if (! $activeHolidayNoticePayload) {
+        $scheduleLocation = \App\Models\Location::query()
+            ->where('is_active', true)
+            ->where('schedule_v2_enabled', true)
+            ->orderBy('sort')
+            ->first();
+
+        if ($scheduleLocation) {
+            $activeHolidayNoticePayload = app(\App\Services\ScheduleV2Service::class)
+                ->scheduleNotice($scheduleLocation, now('Europe/Kyiv'), app()->getLocale());
+        }
+    }
 @endphp
 <!-- Google Tag Manager (noscript) -->
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5R7VLG9"
