@@ -134,12 +134,50 @@
             <x-ui.sort-dropdown  />
         </div>
 
+
         <section class="max-w-screen-xl mx-auto ">
+
             @if(!empty($pageTitle))
                 <div class="mb-6 md:mb-8">
                     <x-product.section-title>{{ $pageTitle }}</x-product.section-title>
                 </div>
             @endif
+
+            {{-- Попередження тільки для категорії ЦіноПирики --}}
+            @if(request()->is('stock-positions', 'ru/stock-positions', 'en/stock-positions'))
+
+                <div class="mb-8 flex items-start gap-3">
+
+                    <div class="flex-shrink-0 flex items-center justify-center w-7 h-7 rounded-full bg-red-50 text-red-600 text-[16px] font-bold">
+                        !
+                    </div>
+
+                    <div class="flex-1 text-[14px] md:text-[16px] leading-relaxed text-[#333333]">
+
+                        @switch(app()->getLocale())
+
+                            @case('ru')
+                                <strong class="text-[#DC2626]">Обратите внимание!</strong>
+                                Товары категории «ЦеноПырики» не участвуют в дополнительных акциях при оформлении заказа.
+                                @break
+
+                            @case('en')
+                                <strong class="text-[#DC2626]">Please note!</strong>
+                                Products in the “TsinoPyriky” category are not eligible for additional promotional offers at checkout.
+                                @break
+
+                            @default
+                                <strong class="text-[#DC2626]">Зверніть увагу!</strong>
+                                На товари категорії «ЦіноПирики» не поширюються додаткові акції під час оформлення замовлення.
+
+                        @endswitch
+
+                    </div>
+
+                </div>
+
+            @endif
+
 
             @if(!empty($items))
                 <div class="grid grid-cols-1 md:grid-cols-2 desk:grid-cols-3 gap-4 desk:gap-12 md:gap-8 mt-4">
