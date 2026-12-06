@@ -5,6 +5,16 @@
         : (Route::has('cart.page') ? route('cart.page') : url('/cart'));
 @endphp
 
+@push('head')
+<style>
+    [data-checkout-order-items] [data-cart-item]:has([data-cart-gift-price]:not([hidden])),
+    [data-checkout-order-items] [data-checkout-gift-row] {
+        background-color: rgba(220, 38, 38, 0.07);
+        border-color: #dc2626;
+    }
+</style>
+@endpush
+
 @push('scripts')
 <script>
 document.addEventListener('alpine:init', () => {
@@ -46,7 +56,7 @@ document.addEventListener('alpine:init', () => {
                     } else {
                       //  const qtyEl = row.querySelector('[data-cart-line-total]')?.parentElement?.parentElement?.querySelector('.font-semibold');
                         //if (qtyEl) qtyEl.textContent = String(it.qty ?? 0);
-                        const qtyEl = row.querySelector('[data-cart-qty]');
+                        const qtyEl = row.querySelector('[data-cart-original-qty]');
                         if (qtyEl) qtyEl.textContent = `${it.qty ?? 0} шт`;
                         const lineTotal = row.querySelector('[data-cart-line-total]');
                         if (lineTotal) {
@@ -129,6 +139,7 @@ document.addEventListener('alpine:init', () => {
 <div
     class="bg-white rounded-[12px] shadow-[0_2px_10px_rgba(0,0,0,.08)] p-4 space-y-4"
     x-data="checkoutOrderItems"
+    data-checkout-order-items
     @cart-remove.stop="doRemove($event.detail)"
 >
     <div class="flex items-start justify-between gap-2">
@@ -331,13 +342,14 @@ document.addEventListener('alpine:init', () => {
            text-[#FF7500] text-[18px] leading-none font-bold"
                         data-cart-qty
                     >
-                        {{ $qty }} шт
+                        <span data-cart-original-qty>{{ $qty }} шт</span>
+                        <span hidden data-cart-split-qty></span>
                     </div>
 
 
                     {{-- середина: цена --}}
                     <div class="flex-1 min-w-0">
-                        <div class="text-left whitespace-nowrap">
+                        <div class="text-left whitespace-nowrap" data-cart-regular-price>
                             <div class="flex items-baseline gap-1 text-[#E44800] font-bold leading-none">
                 <span class="text-[18px] tabular-nums" data-cart-line-total>
                     {{ number_format($uah, 0, ',', ' ') }}
@@ -352,6 +364,8 @@ document.addEventListener('alpine:init', () => {
                                 </div>
                             @endif
                         </div>
+                        <div hidden data-cart-split-price class="text-left text-[#E44800] text-[18px] font-bold whitespace-nowrap"></div>
+                        <div hidden data-cart-gift-price class="text-sm font-semibold text-red-700"></div>
                     </div>
 
                     {{-- справа: удалить
@@ -408,7 +422,8 @@ document.addEventListener('alpine:init', () => {
                text-[#FF7500] text-[18px] leading-none font-bold"
                         data-cart-qty
                     >
-                        {{ $qty }} шт
+                        <span data-cart-original-qty>{{ $qty }} шт</span>
+                        <span hidden data-cart-split-qty></span>
                     </div>
                 </div>
 
@@ -417,7 +432,7 @@ document.addEventListener('alpine:init', () => {
                 <div class="hidden md:flex items-start gap-3 justify-self-end">
 
                 {{-- цена --}}
-                    <div class="text-right whitespace-nowrap">
+                    <div class="text-right whitespace-nowrap" data-cart-regular-price>
                         <div class="flex items-baseline justify-end gap-1 text-[#E44800] font-bold leading-none">
                             <span class="text-[18px] tabular-nums" data-cart-line-total>
                                 {{ number_format($uah, 0, ',', ' ') }}
@@ -432,6 +447,9 @@ document.addEventListener('alpine:init', () => {
                             </div>
                         @endif
                     </div>
+
+                    <div hidden data-cart-split-price class="text-right text-[#E44800] text-[18px] font-bold whitespace-nowrap"></div>
+                    <div hidden data-cart-gift-price class="text-sm font-semibold text-red-700 text-right"></div>
 
                     {{-- удалить с кастомным confirm
                     <div x-data="{ ask:false }" class="relative shrink-0">

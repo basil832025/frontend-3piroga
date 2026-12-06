@@ -994,12 +994,69 @@ window.promoComponent = function (initialCoupon = '', initialDiscount = 0, initi
 
         setGift(gift) {
             this.gift = gift;
-            window.checkoutTotals.giftPrice = Number(gift?.price || 0);
+            const orderItems = document.querySelector('[data-checkout-order-items]');
+            orderItems?.querySelector('[data-checkout-gift-row]')?.remove();
+            const rows = Array.from(orderItems?.querySelectorAll('[data-cart-item]') ?? []);
+            const matches = rows.filter(row => Number(row.dataset.cartItem) === gift?.product_id);
+            const indexedRow = rows[gift?.cart_index];
+            const selectedRow = matches.includes(indexedRow) ? indexedRow : matches.length === 1 ? matches[0] : null;
+            const paidRow = gift?.regular_qty > 0 ? selectedRow : null;
+            const money = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 2 });
+
+            for (const row of rows) {
+                const isPaidSplit = row === paidRow;
+                row.querySelectorAll('[data-cart-original-qty]').forEach(node => { node.hidden = isPaidSplit; });
+                row.querySelectorAll('[data-cart-regular-price]').forEach(node => { node.hidden = row === selectedRow; });
+                row.querySelectorAll('[data-cart-split-qty]').forEach(node => {
+                    node.hidden = !isPaidSplit;
+                    node.textContent = isPaidSplit ? `${gift.regular_qty} шт` : '';
+                });
+                row.querySelectorAll('[data-cart-split-price]').forEach(node => {
+                    node.hidden = !isPaidSplit;
+                    node.textContent = isPaidSplit ? `${money.format(gift.regular_total)} грн` : '';
+                });
+                row.querySelectorAll('[data-cart-gift-price]').forEach(node => {
+                    node.hidden = true;
+                    node.replaceChildren();
+                });
+            }
+
+            if (selectedRow) {
+                const giftRow = paidRow ? paidRow.cloneNode(true) : selectedRow;
+                if (paidRow) {
+                    giftRow.removeAttribute('data-cart-item');
+                    giftRow.setAttribute('data-checkout-gift-row', '');
+                    giftRow.querySelectorAll('[data-cart-split-qty]').forEach(node => { node.textContent = '1 шт'; });
+                    giftRow.querySelectorAll('[data-cart-split-price]').forEach(node => { node.hidden = true; });
+                }
+
+                giftRow.querySelectorAll('[data-cart-gift-price]').forEach(node => {
+                    const icon = document.createElement('span');
+                    icon.className = 'text-lg leading-none align-middle mr-1';
+                    icon.setAttribute('aria-hidden', 'true');
+                    icon.textContent = '🎁';
+                    node.hidden = false;
+                    node.append(icon, `Подарунок за ${money.format(gift.price)} грн`);
+                });
+
+                if (paidRow) paidRow.parentElement.append(giftRow);
+            }
+
+            window.checkoutTotals.giftPrice = gift?.saving !== undefined
+                ? -Number(gift.saving)
+                : Number(gift?.price || 0);
             window.checkoutTotals.render();
         },
         error: '',
 
         init() {
+            const refresh = () => {
+                if (this.applied && this.coupon) this.apply();
+            };
+            document.addEventListener('cart-updated', refresh);
+            window.addEventListener('checkout-shipping-method-changed', () => {
+                if (!document.querySelector('[x-data^="availablePromosComponent"]')) refresh();
+            });
             window.addEventListener('checkout-coupon-gift', (event) => this.setGift(event.detail));
             window.addEventListener('checkout-coupon-cleared', () => {
                 this.setGift(null);
@@ -1019,10 +1076,8 @@ window.promoComponent = function (initialCoupon = '', initialDiscount = 0, initi
             if (appliedInput) appliedInput.value = code;
         },
 
-        async apply() {
+        async apply(giftProductId = this.gift?.selected_id ?? null) {
             this.error = '';
-            this.applied = false;
-            this.discount = 0;
 
 
             try {
@@ -1034,6 +1089,8 @@ window.promoComponent = function (initialCoupon = '', initialDiscount = 0, initi
                     },
                     body: JSON.stringify({
                         coupon: this.coupon,
+                        gift_product_id: giftProductId,
+                        contact_phone: document.querySelector('[name="contact_phone"]')?.value || '',
                         shipping_method: getShippingMethodValue(document),
                         selected_promo: document.querySelector('[name="selected_promo"]')?.value || 'none',
                     }),
@@ -1110,7 +1167,7 @@ window.checkoutTotals = {
     getDeliveryBase() {
         const { sub, disc, bonus } = this.readBase();
 
-        return Math.max(sub - disc - bonus - (this.promoDiscount || 0), 0) + this.giftPrice;
+        return Math.max(sub - disc - bonus - (this.promoDiscount || 0) + this.giftPrice, 0);
     },
 
     setShipping(v) {

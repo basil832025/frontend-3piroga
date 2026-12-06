@@ -213,7 +213,15 @@ public function index()
 
     $appliedCouponCode = trim((string) session('checkout.coupon_code', ''));
     $appliedCoupon = $appliedCouponCode === '' ? null : PromoCode::where('code', $appliedCouponCode)->first();
-    $appliedGift = $appliedCoupon?->checkoutGift($clientId, $shippingMethod);
+    $appliedGift = null;
+    if ($appliedCoupon?->canApplyForClient($clientId, $phone ?? session('checkout.form_data.contact_phone'))
+        && $appliedCoupon->matchesFulfillmentMethod($shippingMethod)) {
+        $appliedGift = $this->checkoutGiftPreview(
+            $this->couponPreviewOrder($this->cart->items(), $shippingMethod),
+            $appliedCoupon,
+            session('checkout.selected_promo', 'none')
+        );
+    }
     $appliedCouponDiscount = 0.0;
 
     if ($clientId && $appliedCouponCode !== '') {
@@ -252,7 +260,7 @@ public function index()
         'holidayPayload' => $holidayPayload,
         'paypartsBanks' => $paypartsBanks,
         'appliedCouponCode' => $appliedCouponCode,
-        'appliedCouponGift' => $this->giftPayload($appliedGift),
+        'appliedCouponGift' => $appliedGift,
         'appliedCouponDiscount' => $appliedCouponDiscount,
         'paypartsEnabled' => $paypartsEnabled,
     ]);
@@ -938,14 +946,16 @@ public function saveFormData(Request $request)
             $order->adjustments()->where('type', 'coupon')->delete();
 
             $couponStillApplies = false;
+            $gift = null;
             if ($couponCode !== '') {
                 $coupon = PromoCode::query()
                     ->active()
                     ->whereRaw('LOWER(code) = ?', [mb_strtolower($couponCode)])
                     ->first();
 
-                if ($coupon && $coupon->canApplyForClient($client?->id) && $coupon->matchesFulfillmentMethod($order)) {
-                    $couponStillApplies = ! $coupon->isGift() || $coupon->availableGift() !== null;
+                if ($coupon && $coupon->canApplyForClient($client?->id, session('checkout.form_data.contact_phone'), $order->id) && $coupon->matchesFulfillmentMethod($order)) {
+                    $gift = $this->checkoutGiftPreview($order, $coupon, $selection, $promoMoment);
+                    $couponStillApplies = ! $coupon->isGift() || $coupon->hasGiftTiers() || $coupon->isPersonalGift() || $coupon->availableGift() !== null;
                     $order->loadMissing(['items.product.categories']);
                     if (method_exists(Product::class, 'attributeValues')) {
                         $order->loadMissing(['items.product.attributeValues']);
@@ -970,7 +980,7 @@ public function saveFormData(Request $request)
 
 
             if ($couponCode !== '' && ! $couponStillApplies) {
-                session()->forget('checkout.coupon_code');
+                session()->forget(['checkout.coupon_code', 'checkout.gift_product_id']);
             }
 
             $pricing->recalc($order);
@@ -984,8 +994,9 @@ public function saveFormData(Request $request)
             $useBonus = !empty($mergedData['use_bonus']);
             $bonusAmount = $useBonus ? max(0, (float) ($mergedData['bonus_amount'] ?? 0)) : 0.0;
             $order->sale_sum = $bonusAmount;
-            $this->recalculateOrderShipping($order);
-            $order->grand_total = $this->calculatePayableTotal($order);
+            $giftDelta = $this->checkoutGiftDelta($gift);
+            $this->recalculateOrderShipping($order, $giftDelta);
+            $order->grand_total = $this->calculatePayableTotal($order, $giftDelta);
 
             $order->save();
         }
@@ -1002,15 +1013,41 @@ public function updatePromo(Request $request)
         ? $requestedCoupon
         : trim((string) session('checkout.coupon_code', ''));
 
-    // если гость — не даём применять акцию, только после логина
     if (! $client) {
-        session(['checkout.selected_promo' => 'none']);
-        session(['checkout.promo_discount' => 0]);
+        $shippingMethod = (string) $request->input('shipping_method', session('checkout.form_data.shipping_method', 'delivery'));
+        $order = $this->couponPreviewOrder($this->cart->items(), $shippingMethod);
+        $phone = session('checkout.form_data.contact_phone');
+        $coupon = $couponCode === '' ? null : PromoCode::active()->where('code', $couponCode)->first();
+        if ($coupon && (! $coupon->canApplyForClient(null, $phone) || ! $coupon->matchesFulfillmentMethod($order))) {
+            $coupon = null;
+        }
+
+        $pricing = app(OrderPricing::class);
+        $couponDiscount = $coupon ? abs($pricing->calculateCouponAmountWithSelectedPromo($order, $coupon, null)) : 0;
+        $gift = $coupon ? $this->checkoutGiftPreview($order, $coupon, null) : null;
+        $itemsTotal = (float) ($this->cart->info()['total_price'] ?? 0);
+        $giftDelta = $this->checkoutGiftDelta($gift);
+        $this->recalculateOrderShipping($order, $giftDelta - $couponDiscount);
+        $shipping = (float) $order->shipping_price;
+        $total = max(0, $itemsTotal - $couponDiscount + $giftDelta) + $shipping;
+        session(['checkout.selected_promo' => 'none', 'checkout.promo_discount' => $couponDiscount]);
+        if (! $coupon) {
+            session()->forget(['checkout.coupon_code', 'checkout.gift_product_id']);
+        }
 
         return response()->json([
-            'ok'            => false,
-            'requires_auth' => true,
-            'message'       => 'Щоб застосувати акцію, увійдіть або зареєструйтесь.',
+            'ok' => true,
+            'selection' => 'none',
+            'discount' => 0,
+            'coupon_discount' => $couponDiscount,
+            'coupon_code' => $coupon?->code ?? '',
+            'gift' => $gift,
+            'total_discount' => $couponDiscount,
+            'total' => $total,
+            'shipping' => $shipping,
+            'bonus_earn' => $this->loyalty->previewEarnForCart($itemsTotal, $couponDiscount),
+            'total_uah_formatted' => number_format(floor($total), 0, ',', ' '),
+            'total_kop' => sprintf('%02d', (int) round($total * 100) % 100),
         ]);
     }
 
@@ -1098,9 +1135,9 @@ public function updatePromo(Request $request)
             ->whereRaw('LOWER(code) = ?', [mb_strtolower($couponCode)])
             ->first();
 
-        if ($coupon && $coupon->canApplyForClient($client?->id) && $coupon->matchesFulfillmentMethod($order)) {
-            $gift = $coupon->availableGift();
-            $couponStillApplies = ! $coupon->isGift() || $gift !== null;
+        if ($coupon && $coupon->canApplyForClient($client?->id, session('checkout.form_data.contact_phone'), $order->id) && $coupon->matchesFulfillmentMethod($order)) {
+            $gift = $this->checkoutGiftPreview($order, $coupon, $selection, $promoMoment);
+            $couponStillApplies = ! $coupon->isGift() || $coupon->hasGiftTiers() || $coupon->isPersonalGift() || $coupon->availableGift() !== null;
             session(['checkout.coupon_code' => $coupon->code]);
             $order->loadMissing(['items.product.categories']);
             if (method_exists(Product::class, 'attributeValues')) {
@@ -1126,13 +1163,14 @@ public function updatePromo(Request $request)
 
 
     if ($couponCode !== '' && ! $couponStillApplies) {
-        session()->forget('checkout.coupon_code');
+        session()->forget(['checkout.coupon_code', 'checkout.gift_product_id']);
         $couponCode = '';
     }
 
     $pricing->recalc($order);
-    $this->recalculateOrderShipping($order);
-    $order->grand_total = $this->calculatePayableTotal($order);
+    $giftDelta = $this->checkoutGiftDelta($gift);
+    $this->recalculateOrderShipping($order, $giftDelta);
+    $order->grand_total = $this->calculatePayableTotal($order, $giftDelta);
     $order->save();
 
     // 3) Р‘РµСЂС‘Рј СЂРµР·СѓР»СЊС‚Р°С‚ РёР· Р‘Р” (adjustments СѓР¶Рµ Р·Р°РїРёСЃР°РЅС‹)
@@ -1163,7 +1201,7 @@ public function updatePromo(Request $request)
         'discount'  => $discount,
         'coupon_discount' => $couponDiscount,
         'coupon_code' => $couponCode,
-        'gift' => $this->giftPayload($gift),
+        'gift' => $gift,
         'total_discount' => $totalDiscount,
         'total'     => $total,
         'shipping'  => $shipping,
@@ -1178,9 +1216,109 @@ public function updatePromo(Request $request)
     ]);
 }
 
-private function giftPayload(?Product $product): ?array
+private function couponPreviewOrder(array $cartItems, string $shippingMethod): Order
 {
-    return $product ? ['name' => $product->adminLabel(), 'price' => PromoCode::GIFT_PRICE] : null;
+    $items = collect($cartItems)->map(function ($row) {
+        $item = new OrderItem();
+
+        if (is_array($row)) {
+            $product = $row['product'] ?? null;
+
+            $item->qty        = $row['qty'] ?? $row['quantity'] ?? 1;
+            $item->unit_price = $row['unit_price'] ?? $row['price'] ?? 0;
+            $item->meta       = $row['meta'] ?? [];
+            $item->product_id = $row['product_id'] ?? ($product?->id);
+        } else {
+            // объект из CartService
+            $product = $row->product ?? null;
+
+            $item->qty        = $row->qty ?? 1;
+            $item->unit_price = $row->unit_price ?? $row->price ?? 0;
+            $item->meta       = $row->meta ?? [];
+            $item->product_id = $row->product_id ?? ($product?->id);
+        }
+
+        if ($product instanceof Product) {
+            $item->setRelation('product', $product);
+        }
+
+        return $item;
+    });
+
+    $order = new Order();
+    $order->shipping_method = $shippingMethod;
+    $order->self_pickup = $shippingMethod === 'pickup';
+    $order->setRelation('items', $items);
+    $order->total_price = (float) ($this->cart->info()['total_price'] ?? 0);
+    $form = session('checkout.form_data', []);
+    if (! empty($form['use_new_address'])) {
+        $order->setAttribute('address', [
+            'latitude' => $form['addr_lat'] ?? null,
+            'longitude' => $form['addr_lng'] ?? null,
+        ]);
+    } else {
+        $order->client_address_id = auth()->user()?->addresses()
+            ->whereKey((int) ($form['selected_address_id'] ?? 0))->value('id');
+    }
+
+    return $order;
+}
+
+private function checkoutGiftDelta(?array $gift): float
+{
+    return isset($gift['saving']) ? -(float) $gift['saving'] : (float) ($gift['price'] ?? 0);
+}
+
+private function giftPayload(?Product $product, float $price = PromoCode::GIFT_PRICE): ?array
+{
+    return $product ? ['name' => $product->adminLabel(), 'price' => $price] : null;
+}
+
+private function checkoutGiftPreview(Order $order, PromoCode $promo, ?string $selection, ?Carbon $moment = null): ?array
+{
+    if (! $promo->isGift()) {
+        return null;
+    }
+
+    $discount = app(OrderPricing::class)->selectedPromoDiscount($order, $selection, $moment);
+    if (! $promo->hasGiftTiers()) {
+        if (! $promo->meetsMinimum($order, $discount)) {
+            return null;
+        }
+
+        $choices = $promo->isPersonalGift() ? $promo->giftChoices() : collect();
+        $selected = $choices->firstWhere('id', (int) session('checkout.gift_product_id'));
+        $payload = $this->giftPayload($selected ?? $promo->availableGift(), $promo->giftUnitPrice());
+        if ($choices->isNotEmpty()) {
+            $payload ??= ['name' => 'Оберіть подарунок', 'price' => null];
+            $payload['selected_id'] = $selected?->id;
+            $payload['choices'] = $choices->map(fn (Product $product) => [
+                'id' => $product->id,
+                'name' => $product->adminLabel(),
+            ])->values()->all();
+        }
+
+        return $payload;
+    }
+
+    $gift = $promo->tierGift($order, $discount);
+    $payload = $this->giftPayload($gift['product'] ?? null);
+    if (! $gift) {
+        return ['name' => 'Додайте товари до мінімальної суми акції, щоб отримати подарунок', 'price' => null];
+    }
+    if (! $payload) {
+        return ['name' => 'Додайте товар відповідної категорії та розміру, щоб отримати подарунок', 'price' => null];
+    }
+
+    if ($item = $gift['item'] ?? null) {
+        $payload['product_id'] = (int) $item->product_id;
+        $payload['cart_index'] = $order->items->values()->search(fn ($line) => $line === $item);
+        $payload['regular_qty'] = max(0, (int) $item->qty - 1);
+        $payload['regular_total'] = round($payload['regular_qty'] * (float) $item->unit_price, 2);
+        $payload['saving'] = round((float) $item->unit_price - PromoCode::GIFT_PRICE, 2);
+    }
+
+    return $payload;
 }
 
 public function applyCoupon(Request $request)
@@ -1189,7 +1327,7 @@ public function applyCoupon(Request $request)
         $code = trim((string) $request->input('coupon', ''));
 
         if ($code === '') {
-            session()->forget('checkout.coupon_code');
+            session()->forget(['checkout.coupon_code', 'checkout.gift_product_id']);
 
             $client = auth()->user();
             $order = $client
@@ -1254,7 +1392,7 @@ public function applyCoupon(Request $request)
             ->first();
 
         if (! $promo) {
-            session()->forget('checkout.coupon_code');
+            session()->forget(['checkout.coupon_code', 'checkout.gift_product_id']);
 
             return response()->json([
                 'ok'   => false,
@@ -1272,7 +1410,7 @@ public function applyCoupon(Request $request)
         }
 
         if (! $promo->matchesFulfillmentMethod($shippingMethod)) {
-            session()->forget('checkout.coupon_code');
+            session()->forget(['checkout.coupon_code', 'checkout.gift_product_id']);
 
             $baseDiscount = 0.0;
             if ($client) {
@@ -1304,7 +1442,8 @@ public function applyCoupon(Request $request)
         }
 
         // 2) лимиты/доступность для клиента
-        if (! $promo->canApplyForClient($clientId)) {
+        $phone = (string) $request->input('contact_phone', $sessionData['contact_phone'] ?? $client?->phone ?? '');
+        if (! $promo->canApplyForClient($clientId, $phone)) {
             return response()->json([
                 'ok'   => false,
                 'mess' => st('checkout.promo.unavailable_now', 'Этот промокод сейчас нельзя применить'),
@@ -1320,49 +1459,24 @@ public function applyCoupon(Request $request)
             ]);
         }
 
-        // 4) собираем ВИРТУАЛЬНЫЙ заказ:
-        // превращаем элементы корзины в OrderItem-модели с привязанным Product
-        $items = collect($cartItems)->map(function ($row) {
-            $item = new OrderItem();
-
-            if (is_array($row)) {
-                $product = $row['product'] ?? null;
-
-                $item->qty        = $row['qty'] ?? $row['quantity'] ?? 1;
-                $item->unit_price = $row['unit_price'] ?? $row['price'] ?? 0;
-                $item->meta       = $row['meta'] ?? [];
-                $item->product_id = $row['product_id'] ?? ($product?->id);
-            } else {
-                // объект из CartService
-                $product = $row->product ?? null;
-
-                $item->qty        = $row->qty ?? 1;
-                $item->unit_price = $row->unit_price ?? $row->price ?? 0;
-                $item->meta       = $row->meta ?? [];
-                $item->product_id = $row->product_id ?? ($product?->id);
-            }
-
-            if ($product instanceof Product) {
-                $item->setRelation('product', $product);
-            }
-
-            return $item;
-        });
-
-        $order = new Order();
-        $order->shipping_method = $shippingMethod;
-        $order->self_pickup = $shippingMethod === 'pickup';
-        $order->setRelation('items', $items);
+        $order = $this->couponPreviewOrder($cartItems, $shippingMethod);
 
         $selection = (string) $request->input('selected_promo', session('checkout.selected_promo', 'none'));
         $amount = (float) app(
             \App\Services\OrderPricing::class
         )->calculateCouponAmountWithSelectedPromo($order, $promo, $selection);
 
-        $gift = $promo->availableGift();
+        if ($promo->isPersonalGift()) {
+            session(['checkout.gift_product_id' => $request->integer('gift_product_id')]);
+        }
+        if ($phone !== '') {
+            session(['checkout.form_data.contact_phone' => $phone]);
+        }
 
-        if ($amount >= 0.0 && ! $gift) {
-            session()->forget('checkout.coupon_code');
+        $gift = $this->checkoutGiftPreview($order, $promo, $selection);
+
+        if ($amount >= 0.0 && ! $gift && ! $promo->hasGiftTiers() && ! $promo->isPersonalGift()) {
+            session()->forget(['checkout.coupon_code', 'checkout.gift_product_id']);
             session(['checkout.promo_discount' => 0]);
 
             return response()->json([
@@ -1379,7 +1493,7 @@ public function applyCoupon(Request $request)
         return response()->json([
             'ok'       => true,
             'code'     => $promo->code,
-            'gift'     => $this->giftPayload($gift),
+            'gift'     => $gift,
             'discount' => round(abs($amount), 2),
             'message'  => st('checkout.promo.applied', 'Промокод застосовано'),
         ]);
@@ -1400,23 +1514,56 @@ public function applyCoupon(Request $request)
 
 
 
-private function redeemGift(Order $order, PromoCode $promo, ?int $clientId): void
+private function redeemGift(Order $order, PromoCode $promo, ?int $clientId, ?string $phone, ?string $selection, ?Carbon $moment): void
 {
-    \Illuminate\Support\Facades\DB::transaction(function () use ($order, $promo, $clientId): void {
+    \Illuminate\Support\Facades\DB::transaction(function () use ($order, $promo, $clientId, $phone, $selection, $moment): void {
         $lockedPromo = PromoCode::query()->lockForUpdate()->find($promo->id);
-        $product = $lockedPromo?->checkoutGift($clientId, $order);
-        if (! $product || $order->items()->where('meta->line_type', 'promo_gift')->exists()) {
+        if (! $lockedPromo?->canApplyForClient($clientId, $phone, $order->id) || ! $lockedPromo->matchesFulfillmentMethod($order)) {
             return;
         }
 
-        $order->items()->create([
-            'product_id' => $product->id,
-            'sku' => $product->sku,
-            'qty' => 1,
-            'unit_price' => PromoCode::GIFT_PRICE,
-            'currency' => $order->currency,
-            'meta' => ['line_type' => 'promo_gift', 'promo_code_id' => $lockedPromo->id],
-        ]);
+        $discount = app(OrderPricing::class)->selectedPromoDiscount($order, $selection, $moment);
+        $gift = $lockedPromo->tierGift($order, $discount);
+        $product = $lockedPromo->hasGiftTiers()
+            ? ($gift['product'] ?? null)
+            : ($lockedPromo->isPersonalGift()
+                ? ($lockedPromo->giftChoices()->firstWhere('id', (int) session('checkout.gift_product_id')) ?? $lockedPromo->availableGift())
+                : $lockedPromo->availableGift());
+        if (! $product || ! $lockedPromo->meetsMinimum($order, $discount)
+            || $order->items()->where('meta->line_type', 'promo_gift')->exists()) {
+            return;
+        }
+
+        $meta = ['line_type' => 'promo_gift', 'promo_code_id' => $lockedPromo->id];
+        $item = $gift['item'] ?? null;
+        if ($item && (int) $item->qty === 1) {
+            $item->update([
+                'unit_price' => $lockedPromo->giftUnitPrice(),
+                'meta' => array_merge($item->meta ?? [], $meta, [
+                    'promo_original_price' => $item->unit_price,
+                    'promo_original_meta' => $item->meta,
+                ]),
+            ]);
+        } elseif ($item) {
+            $giftItem = $item->replicate();
+            $giftItem->qty = 1;
+            $giftItem->unit_price = $lockedPromo->giftUnitPrice();
+            $giftItem->meta = array_merge($item->meta ?? [], $meta, ['promo_source_item_id' => $item->id]);
+            $giftItem->save();
+            foreach ($item->modifiers as $modifier) {
+                $giftItem->modifiers()->save($modifier->replicate());
+            }
+            $item->decrement('qty');
+        } else {
+            $order->items()->create([
+                'product_id' => $product->id,
+                'sku' => $product->sku,
+                'qty' => 1,
+                'unit_price' => $lockedPromo->giftUnitPrice(),
+                'currency' => $order->currency,
+                'meta' => $meta,
+            ]);
+        }
         if ($order->isFillable('promo_code')) {
             $order->update(['promo_code' => $lockedPromo->code]);
         }
@@ -1424,6 +1571,7 @@ private function redeemGift(Order $order, PromoCode $promo, ?int $clientId): voi
     });
 
     $order->unsetRelation('items');
+    $order->recalculateTotalPrice();
 }
 
 public function submit(Request $request)
@@ -1786,6 +1934,17 @@ public function submit(Request $request)
         \Illuminate\Support\Facades\DB::transaction(function () use ($order, $oldGift): void {
             $previousPromo = PromoCode::withTrashed()->lockForUpdate()->find(data_get($oldGift->meta, 'promo_code_id'));
             $previousPromo?->unmarkUsed($order->id);
+            if (data_get($oldGift->meta, 'promo_original_price') !== null) {
+                $oldGift->update([
+                    'unit_price' => data_get($oldGift->meta, 'promo_original_price'),
+                    'meta' => data_get($oldGift->meta, 'promo_original_meta'),
+                ]);
+                return;
+            }
+
+            if ($source = data_get($oldGift->meta, 'promo_source_item_id')) {
+                $order->items()->whereKey($source)->increment('qty');
+            }
             $oldGift->delete();
         });
         $order->unsetRelation('items');
@@ -1819,6 +1978,7 @@ public function submit(Request $request)
 
 // === 8.1 Применяем промокод (если был введён) ===
     $order->adjustments()->where('type', 'coupon')->delete();
+    $order->unsetRelation('adjustments');
 
     if ($couponCode !== '') {
         try {
@@ -1829,47 +1989,54 @@ public function submit(Request $request)
 
             if ($promo?->isGift()) {
                 if ($promo->code === session('checkout.coupon_code')) {
-                    $this->redeemGift($order, $promo, $client?->id);
+                    $this->redeemGift($order, $promo, $client?->id, $validated['contact_phone'], $selection, $promoMoment);
                 }
-            } elseif ($promo && $promo->canApplyForClient($client?->id) && $promo->matchesFulfillmentMethod($order)) {
-                // подгружаем нужные связи для расчёта
-                $order->loadMissing(['items.product.categories']);
-                if (method_exists(Product::class, 'attributeValues')) {
-                    $order->loadMissing(['items.product.attributeValues']);
-                }
-
-                // считаем только дополнительную выгоду купона сверх выбранной акции
-                $amount = (float) $pricing->calculateCouponAmountWithSelectedPromo($order, $promo, $promoMoment || !str_starts_with($selection, 'time:') ? $selection : null, $promoMoment); // отрицательное число
-
-                if ($amount < 0) {
-                    $discount = abs($amount);
-
-                    // на всякий случай удаляем все старые купонные скидки
-                    $order->adjustments()
-                        ->where('type', 'coupon')
-                        ->delete();
-
-                    // создаём одну запись в bs_shop_order_adjustments
-                    OrderAdjustment::create([
-                        'shop_order_id' => $order->id,
-                        'type'          => 'coupon',
-                        'label'         => 'Промокод ' . $promo->code,
-                        'amount'        => $amount, // отрицательное значение
-                        'meta'          => [
-                            'code'          => $promo->code,
-                            'promo_code_id' => $promo->id,
-                        ],
-                    ]);
-
-                    // если у заказа есть поле promo_code — сохраним код
-                    if ($order->isFillable('promo_code')) {
-                        $order->promo_code = $promo->code;
+            } elseif ($promo) {
+                \Illuminate\Support\Facades\DB::transaction(function () use ($promo, $order, $client, $validated, $pricing, $promoMoment, $selection): void {
+                    $promo = PromoCode::query()->lockForUpdate()->find($promo->id);
+                    if (! $promo?->canApplyForClient($client?->id, $validated['contact_phone'], $order->id)
+                        || ! $promo->matchesFulfillmentMethod($order)) {
+                        return;
                     }
-                    $order->save();
+                    // подгружаем нужные связи для расчёта
+                    $order->loadMissing(['items.product.categories']);
+                    if (method_exists(Product::class, 'attributeValues')) {
+                        $order->loadMissing(['items.product.attributeValues']);
+                    }
 
-                    // отмечаем использование промокода (по order_id будет только одна запись)
-                    $promo->markUsed($client?->id, $order->id);
-                }
+                    // считаем только дополнительную выгоду купона сверх выбранной акции
+                    $amount = (float) $pricing->calculateCouponAmountWithSelectedPromo($order, $promo, $promoMoment || !str_starts_with($selection, 'time:') ? $selection : null, $promoMoment); // отрицательное число
+
+                    if ($amount < 0) {
+                        $discount = abs($amount);
+
+                        // на всякий случай удаляем все старые купонные скидки
+                        $order->adjustments()
+                            ->where('type', 'coupon')
+                            ->delete();
+
+                        // создаём одну запись в bs_shop_order_adjustments
+                        OrderAdjustment::create([
+                            'shop_order_id' => $order->id,
+                            'type'          => 'coupon',
+                            'label'         => 'Промокод ' . $promo->code,
+                            'amount'        => $amount, // отрицательное значение
+                            'meta'          => [
+                                'code'          => $promo->code,
+                                'promo_code_id' => $promo->id,
+                            ],
+                        ]);
+
+                        // если у заказа есть поле promo_code — сохраним код
+                        if ($order->isFillable('promo_code')) {
+                            $order->promo_code = $promo->code;
+                        }
+                        $order->save();
+
+                        // отмечаем использование промокода (по order_id будет только одна запись)
+                        $promo->markUsed($client?->id, $order->id);
+                    }
+                });
             }
         } catch (\Throwable $e) {
             \Log::error('Checkout promo apply error: '.$e->getMessage(), [
@@ -2691,14 +2858,14 @@ private function availablePaypartsBanksForCheckout(?Client $client, float $amoun
         ->values();
 }
 
-private function calculatePayableTotal(Order $order): float
+private function calculatePayableTotal(Order $order, float $goodsAdjustment = 0): float
 {
     $itemsTotal = (float) ($order->total_price ?? 0);
     $adjustmentsTotal = (float) $order->adjustments()->sum('amount');
     $bonusTotal = max(0, (float) ($order->sale_sum ?? 0));
     $shipping = (float) ($order->shipping_price ?? 0);
 
-    $goodsTotal = max(0, round($itemsTotal + $adjustmentsTotal - $bonusTotal, 2));
+    $goodsTotal = max(0, round($itemsTotal + $adjustmentsTotal - $bonusTotal + $goodsAdjustment, 2));
 
     return max(0, round($goodsTotal + $shipping, 2));
 }
@@ -2716,7 +2883,7 @@ private function calculateCheckoutPaypartsTotal(
     return max(0, round($goodsTotal + $shipping, 2));
 }
 
-private function recalculateOrderShipping(Order $order): void
+private function recalculateOrderShipping(Order $order, float $goodsAdjustment = 0): void
 {
     $shippingMethod = (string) ($order->shipping_method ?? ($order->self_pickup ? 'pickup' : 'delivery'));
 
@@ -2731,7 +2898,8 @@ private function recalculateOrderShipping(Order $order): void
     // поэтому принудительно перезагружаем связь, а не loadMissing.
     $order->load('clientAddress');
 
-    $delivery = $this->deliveryCalculation->calculateDelivery($order, $order->resolveDeliveryBaseAmount());
+    $goodsTotal = max(0, round($order->resolveDeliveryBaseAmount() + $goodsAdjustment, 2));
+    $delivery = $this->deliveryCalculation->calculateDelivery($order, $goodsTotal);
     $shipping = max(0, (float) ($delivery['price'] ?? 0));
 
     $order->shipping_price = $shipping;

@@ -18,6 +18,7 @@ class ProductController extends Controller
 
         $product = Product::withCardRelations()
             ->cardSelect()
+            ->where(fn ($query) => $query->MainProduct()->orWhere('bs_products.in_stock', true))
             ->where('slug', $productSlug)
             ->firstOrFail();
         // Список отзывов (только опубликованные)

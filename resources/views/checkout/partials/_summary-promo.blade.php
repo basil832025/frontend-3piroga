@@ -51,9 +51,25 @@
     </template>
 
     <template x-if="gift">
-        <div class="text-sm font-semibold text-green-600">
-            <span x-text="gift.name"></span> — <span x-text="gift.price"></span>
-            {{ st('cart.summary.currency_short', 'грн') }}
+        <div class="text-sm font-semibold text-green-700">
+            <template x-if="gift.choices?.length">
+                <label class="block">
+                    Оберіть подарунок
+                    <select class="block w-full rounded border p-2" :value="gift.selected_id ?? ''"
+                            @change="apply($event.target.value)" :disabled="!applied">
+                        <option value="">Оберіть пиріг або інший товар</option>
+                        <template x-for="option in gift.choices" :key="option.id">
+                            <option :value="option.id" x-text="option.name"></option>
+                        </template>
+                    </select>
+                </label>
+            </template>
+            <template x-if="gift.price !== null">
+                <div>🎁 Подарунок за <span x-text="gift.price"></span> грн — <span x-text="gift.name"></span></div>
+            </template>
+            <template x-if="gift.price === null && !gift.choices?.length">
+                <div x-text="gift.name"></div>
+            </template>
         </div>
     </template>
 

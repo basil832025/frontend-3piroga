@@ -62,6 +62,7 @@ class SearchController extends Controller
                     $q->select(DB::raw(1))
                         ->from('bs_products AS child_products')
                         ->whereColumn('child_products.parent_id', 'bs_products.id')
+                        ->where('child_products.in_stock', true)
                         ->where(function ($ww) use ($needle) {
                             $ww->whereRaw('LOWER(child_products.sku) LIKE ?', [$needle]);
                         });
@@ -137,6 +138,7 @@ class SearchController extends Controller
                     $q->select(DB::raw(1))
                         ->from('bs_products AS child_products')
                         ->whereColumn('child_products.parent_id', 'bs_products.id')
+                        ->where('child_products.in_stock', true)
                         ->where(function ($ww) use ($needle) {
                             $ww->whereRaw('LOWER(child_products.sku) LIKE ?', [$needle]);
                         });
@@ -277,6 +279,7 @@ class SearchController extends Controller
                 ->from('bs_products AS child_products')
                 ->join('bs_product_characteristic_value', 'child_products.id', '=', 'bs_product_characteristic_value.product_id')
                 ->whereColumn('child_products.parent_id', 'bs_products.id')
+                ->where('child_products.in_stock', true)
                 ->whereRaw('LOWER(bs_product_characteristic_value.value_text) LIKE ?', [$needle]);
         });
 
@@ -302,6 +305,7 @@ class SearchController extends Controller
                     ->join('bs_product_characteristic_value', 'child_products.id', '=', 'bs_product_characteristic_value.product_id')
                     ->join('bs_characteristic_values', 'bs_product_characteristic_value.characteristic_value_id', '=', 'bs_characteristic_values.id')
                     ->whereColumn('child_products.parent_id', 'bs_products.id')
+                    ->where('child_products.in_stock', true)
                     ->whereRaw(
                         "LOWER(JSON_UNQUOTE(JSON_EXTRACT(bs_characteristic_values.value, '$.\"$loc\"'))) LIKE ?",
                         [$needle]
@@ -331,6 +335,7 @@ class SearchController extends Controller
                     ->join('bs_product_characteristic_value', 'child_products.id', '=', 'bs_product_characteristic_value.product_id')
                     ->join('bs_characteristics', 'bs_product_characteristic_value.characteristic_id', '=', 'bs_characteristics.id')
                     ->whereColumn('child_products.parent_id', 'bs_products.id')
+                    ->where('child_products.in_stock', true)
                     ->whereRaw(
                         "LOWER(CASE WHEN JSON_VALID(bs_characteristics.name) THEN JSON_UNQUOTE(JSON_EXTRACT(bs_characteristics.name, '$.\"$loc\"')) ELSE bs_characteristics.name END) LIKE ?",
                         [$needle]
@@ -353,6 +358,7 @@ class SearchController extends Controller
                 ->join('bs_product_characteristic_value', 'child_products.id', '=', 'bs_product_characteristic_value.product_id')
                 ->join('bs_characteristics', 'bs_product_characteristic_value.characteristic_id', '=', 'bs_characteristics.id')
                 ->whereColumn('child_products.parent_id', 'bs_products.id')
+                ->where('child_products.in_stock', true)
                 ->whereRaw('LOWER(bs_characteristics.slug) LIKE ?', [$needle]);
         });
     }
