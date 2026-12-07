@@ -20,9 +20,11 @@
                 <button type="button"
                         x-data
                         @click="$dispatch('open-mobile-menu')"
-                        class="inline-flex items-center justify-center w-6 h-10 rounded-lg hover:bg-gray-100"
+                        class="inline-flex shrink-0 items-center justify-center w-6 h-10 rounded-lg hover:bg-gray-100"
                         aria-label="Меню">
-                    <img src="{{ asset('vendor/frontend-3piroga/images/menu.svg') }}" class="w-6 h-6" alt="">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M4 6h16M4 12h16M4 18h16" stroke="#19191A" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
                 </button>
 
                 {{-- logo --}}
