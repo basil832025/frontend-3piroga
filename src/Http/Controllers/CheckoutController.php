@@ -1534,36 +1534,7 @@ private function redeemGift(Order $order, PromoCode $promo, ?int $clientId, ?str
             return;
         }
 
-        $meta = ['line_type' => 'promo_gift', 'promo_code_id' => $lockedPromo->id];
-        $item = $gift['item'] ?? null;
-        if ($item && (int) $item->qty === 1) {
-            $item->update([
-                'unit_price' => $lockedPromo->giftUnitPrice(),
-                'meta' => array_merge($item->meta ?? [], $meta, [
-                    'promo_original_price' => $item->unit_price,
-                    'promo_original_meta' => $item->meta,
-                ]),
-            ]);
-        } elseif ($item) {
-            $giftItem = $item->replicate();
-            $giftItem->qty = 1;
-            $giftItem->unit_price = $lockedPromo->giftUnitPrice();
-            $giftItem->meta = array_merge($item->meta ?? [], $meta, ['promo_source_item_id' => $item->id]);
-            $giftItem->save();
-            foreach ($item->modifiers as $modifier) {
-                $giftItem->modifiers()->save($modifier->replicate());
-            }
-            $item->decrement('qty');
-        } else {
-            $order->items()->create([
-                'product_id' => $product->id,
-                'sku' => $product->sku,
-                'qty' => 1,
-                'unit_price' => $lockedPromo->giftUnitPrice(),
-                'currency' => $order->currency,
-                'meta' => $meta,
-            ]);
-        }
+        app(\App\Services\PromoGiftLines::class)->add($order, $lockedPromo, $product, $gift['item'] ?? null);
         if ($order->isFillable('promo_code')) {
             $order->update(['promo_code' => $lockedPromo->code]);
         }
@@ -1934,18 +1905,7 @@ public function submit(Request $request)
         \Illuminate\Support\Facades\DB::transaction(function () use ($order, $oldGift): void {
             $previousPromo = PromoCode::withTrashed()->lockForUpdate()->find(data_get($oldGift->meta, 'promo_code_id'));
             $previousPromo?->unmarkUsed($order->id);
-            if (data_get($oldGift->meta, 'promo_original_price') !== null) {
-                $oldGift->update([
-                    'unit_price' => data_get($oldGift->meta, 'promo_original_price'),
-                    'meta' => data_get($oldGift->meta, 'promo_original_meta'),
-                ]);
-                return;
-            }
-
-            if ($source = data_get($oldGift->meta, 'promo_source_item_id')) {
-                $order->items()->whereKey($source)->increment('qty');
-            }
-            $oldGift->delete();
+            app(\App\Services\PromoGiftLines::class)->remove($order, $oldGift);
         });
         $order->unsetRelation('items');
     }

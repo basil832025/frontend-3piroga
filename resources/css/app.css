@@ -738,8 +738,22 @@ html:has(.mobile-contact-dialog[open]) { overflow:hidden; }
 .mobile-contact-messengers a:nth-child(2) { border-color:#665cac; background:#f5f1ff; order:1; }
 .mobile-contact-messengers a:nth-child(3) { border-color:#25d366; background:#f0fff3; order:2; }
 .mobile-contact-dialog a:focus-visible, .mobile-contact-dialog button:focus-visible, .mobile-contact-trigger:focus-visible { outline:2px solid #ff7500; outline-offset:3px; }
+.mobile-header-logo {
+    display: block;
+    width: 108px;
+    height: auto;
+    aspect-ratio: auto 30 / 11;
+}
+
+@media (min-width:768px) {
+    .mobile-header-logo { width:147px; }
+}
+
+@media (min-width:1250px) {
+    .mobile-header-logo { width:188px; }
+}
+
 @media (max-width:767px) {
-    .mobile-header-logo { width:108px; height:auto; }
     .mobile-contact-trigger { display:inline-flex; align-items:center; justify-content:center; width:28px; height:30px; flex-shrink:0; border-radius:9px; background:#ff7500; color:white; }
     .mobile-contact-trigger svg { width:21px; height:21px; }
 }

@@ -26,12 +26,11 @@
                 </button>
 
                 {{-- logo --}}
-                <a href="{{ in_array($locale ?? app()->getLocale(), ['ru', 'en'], true) ? route('localized.home', ['locale' => ($locale ?? app()->getLocale())]) : route('home') }}" class="-ml-[4px] block md:ml-0 md:gap-2 desk:gap-6" aria-label="Три Пироги — на главную">
-                    <picture>
-                        <source media="(min-width: 1250px)" srcset="{{ asset('vendor/frontend-3piroga/images/logo.svg') }}">
-                        <source media="(min-width: 768px)" srcset="{{ asset('vendor/frontend-3piroga/images/logo_m.svg') }}">
-                        <img src="{{ asset('vendor/frontend-3piroga/images/logo_m.svg') }}" alt="Три Пироги" decoding="async"
-                             class="mobile-header-logo shrink-0 flex-none basis-[52px] md:basis-[57px] max-w-none object-contain" fetchpriority="high">
+                <a href="{{ in_array($locale ?? app()->getLocale(), ['ru', 'en'], true) ? route('localized.home', ['locale' => ($locale ?? app()->getLocale())]) : route('home') }}" class="-ml-[4px] block shrink-0 md:ml-0" aria-label="Три Пироги — на главную">
+                    <picture class="block">
+                        <source media="(min-width: 1250px)" srcset="{{ asset('vendor/frontend-3piroga/images/logo.svg') }}" width="188" height="68">
+                        <img src="{{ asset('vendor/frontend-3piroga/images/logo_m.svg') }}" alt="Три Пироги" width="147" height="54" decoding="async"
+                             class="mobile-header-logo" fetchpriority="high">
                     </picture>
                 </a>
 
