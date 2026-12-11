@@ -207,10 +207,10 @@
     <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/uk.js"></script>
     <!-- Google Tag Manager -->
     <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer','GTM-5R7VLG9');</script>
+                new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+            j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+            'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+        })(window,document,'script','dataLayer','GTM-5R7VLG9');</script>
     <!-- End Google Tag Manager -->
     <script>
         (function (t, e, c, n) {
@@ -259,7 +259,7 @@
 @endphp
 <!-- Google Tag Manager (noscript) -->
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5R7VLG9"
-height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+                  height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <!-- End Google Tag Manager (noscript) -->
 @include(front_view('components.auth.modal'))
 @include(front_view('components.holiday-modal'), ['holidayNotice' => $activeHolidayNoticePayload])
@@ -283,7 +283,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <x-ui.scroll-top />
 <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
 @stack('scripts')
-
+{{-- Christmas decoration --}}
+<script src="{{ asset('christmas/christmas.js') }}?v=1.4" defer></script>
 </body>
 </html>
 
