@@ -1040,6 +1040,25 @@ window.promoComponent = function (initialCoupon = '', initialDiscount = 0, initi
                 });
 
                 if (paidRow) paidRow.parentElement.append(giftRow);
+            } else if (gift?.price != null && gift.saving === undefined) {
+                const template = orderItems?.querySelector('[data-checkout-added-gift-template]');
+                const list = orderItems?.querySelector('[data-checkout-item-list]');
+                if (template && list) {
+                    const row = template.content.cloneNode(true);
+                    row.querySelector('[data-checkout-added-gift-name]').textContent = gift.name;
+                    row.querySelector('[data-checkout-added-gift-price]').textContent = `Подарунок за ${money.format(gift.price)} грн`;
+                    if (gift.image) {
+                        const image = row.querySelector('[data-checkout-added-gift-image]');
+                        image.src = gift.image;
+                        image.hidden = false;
+                    }
+                    if (gift.sku) {
+                        const sku = row.querySelector('[data-checkout-added-gift-sku]');
+                        sku.textContent = `Артикул: ${gift.sku}`;
+                        sku.hidden = false;
+                    }
+                    list.append(row);
+                }
             }
 
             window.checkoutTotals.giftPrice = gift?.saving !== undefined

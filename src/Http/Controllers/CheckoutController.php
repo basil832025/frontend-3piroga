@@ -1271,7 +1271,18 @@ private function checkoutGiftDelta(?array $gift): float
 
 private function giftPayload(?Product $product, float $price = PromoCode::GIFT_PRICE): ?array
 {
-    return $product ? ['name' => $product->adminLabel(), 'price' => $price] : null;
+    if (! $product) {
+        return null;
+    }
+
+    $parent = $product->parent;
+
+    return [
+        'name' => $product->adminLabel(withArrow: false),
+        'price' => $price,
+        'image' => $product->main_image_url ?: $parent?->main_image_url,
+        'sku' => $parent?->sku ?: $product->sku,
+    ];
 }
 
 private function checkoutGiftPreview(Order $order, PromoCode $promo, ?string $selection, ?Carbon $moment = null): ?array

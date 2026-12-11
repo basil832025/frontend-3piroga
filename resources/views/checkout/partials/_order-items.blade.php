@@ -149,7 +149,26 @@ document.addEventListener('alpine:init', () => {
            class="text-[#FF7500] font-medium hover:underline text-sm md:text-base whitespace-nowrap">{{ st('cart.redaguvaty', 'Редагувати') }}</a>
     </div>
 
-    <div class="space-y-4">
+    <template data-checkout-added-gift-template>
+        <div data-checkout-gift-row class="flex flex-col gap-3 rounded-[12px] border p-3 md:flex-row md:items-center md:p-2">
+            <div class="flex items-start gap-3 md:w-[290px] md:shrink-0">
+                <img hidden data-checkout-added-gift-image alt="" width="120" height="96"
+                     class="w-[120px] h-[96px] rounded-[8px] object-cover shrink-0">
+                <div>
+                    <div data-checkout-added-gift-name class="text-xs font-semibold"></div>
+                    <div hidden data-checkout-added-gift-sku class="mt-1 text-xs text-[#E44800]"></div>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 md:flex-1">
+                <div class="w-[90px] shrink-0 text-center text-[18px] font-bold text-[#FF7500]">1 шт</div>
+                <div class="text-sm font-semibold text-red-700 md:ml-auto">
+                    <span aria-hidden="true" class="mr-1 text-lg leading-none align-middle">🎁</span><span data-checkout-added-gift-price></span>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <div class="space-y-4" data-checkout-item-list>
         @foreach($items as $it)
             @php
                 $pid  = $it['product_id'];
