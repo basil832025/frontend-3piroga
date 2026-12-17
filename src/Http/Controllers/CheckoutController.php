@@ -859,16 +859,15 @@ public function saveFormData(Request $request)
                     ]);
                 }
             } elseif ($deliveryMode === 'asap') {
-                // Если переключились на "как можно скорее", устанавливаем сегодняшнюю дату
-                $order->date_order = now()->toDateString();
+                $pickup = ($mergedData['shipping_method'] ?? ($order->self_pickup ? 'pickup' : 'delivery')) === 'pickup';
+                $expectedAt = now()->addMinutes(Order::fulfillmentLeadMinutes($pickup));
+                $order->date_order = $expectedAt->toDateString();
+                $order->time_order = $expectedAt->format('H:i');
             }
 
             // Обновляем время доставки
             if ($deliveryMode === 'fixed' && $deliveryTime) {
                 $order->time_order = $deliveryTime;
-            } elseif ($deliveryMode === 'asap') {
-                // Если переключились на "как можно скорее", устанавливаем время через час
-                $order->time_order = now()->addMinutes(60)->format('H:i');
             }
 
             // Обновляем режим доставки
@@ -1889,10 +1888,10 @@ public function submit(Request $request)
     if ($deliveryMode === 'fixed' && $deliveryTime) {
         // ожидаем формат "HH:MM" от клиента
         $order->time_order = $deliveryTime;
-    } else {
-        if (empty($order->time_order)) {
-            $order->time_order = now()->addMinutes(60)->format('H:i');
-        }
+    } elseif (($deliveryMode === 'asap' && $shippingMethod === 'pickup') || empty($order->time_order)) {
+        $expectedAt = now()->addMinutes(Order::fulfillmentLeadMinutes($shippingMethod === 'pickup'));
+        $order->date_order = $expectedAt->toDateString();
+        $order->time_order = $expectedAt->format('H:i');
     }
 
     if (in_array($paymentEnum, [PaymentMethodEnum::LIQPAY, PaymentMethodEnum::PAYPARTS], true)) {
