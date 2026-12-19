@@ -40,13 +40,35 @@
 @endphp
 
 @section('content')
-    <div class="mx-auto desk:w-[1198px] max-w-full px-4 md:px-6 py-6">
+    @if (!empty($items))
+        <style>
+            @media (max-width: 767px) {
+                .cart-page {
+                    display: grid;
+                    grid-template-columns: minmax(0, 1fr);
+                }
+
+                .cart-page > .cart-panel {
+                    display: contents;
+                }
+
+                .cart-page > [data-cart-recommendations] {
+                    grid-row: 3;
+                }
+
+                .cart-page > [data-cart-recommendations] .recom-swiper {
+                    margin: 0 0 16px;
+                }
+            }
+        </style>
+    @endif
+    <div class="cart-page mx-auto desk:w-[1198px] max-w-full px-4 md:px-6 py-6">
         <h1 class="text-2xl font-semibold mb-6">{{ st('cart.korzina', 'Кошик') }}</h1>
 
         @if (empty($items))
             <div data-cart-empty class="p-6 text-center text-gray-500 bg-white rounded-xl border">{{ st('cart.empty', 'Кошик порожній') }}</div>
         @else
-            <div x-data="cartActions('{{ $addUrl }}','{{ $removeUrl }}')" class="bg-white rounded-2xl shadow-[0_8px_20px_rgba(0,0,0,0.05)]">
+            <div x-data="cartActions('{{ $addUrl }}','{{ $removeUrl }}')" class="cart-panel bg-white rounded-2xl shadow-[0_8px_20px_rgba(0,0,0,0.05)]">
                 <div class="p-4 md:p-6" data-cart-list>
                     @foreach ($items as $it)
                         @php

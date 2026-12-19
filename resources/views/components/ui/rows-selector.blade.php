@@ -91,7 +91,9 @@
         $leftChars = $chars->slice(0, 2)->values();
         $rightChar = $chars->get(2);
     }
-    // *********************************************************
+    $showVariantSelector = ! $isSingleVariant || $leftChars->concat([$rightChar])
+        ->filter()
+        ->contains(fn ($char) => filled($rootRow['char_values'][$char['id']] ?? null));
 @endphp
 
 @if(!empty($rows))
@@ -305,6 +307,7 @@
         class="{{ $isSingleVariant ? 'mt-1' : 'mt-1' }} text-[13px] flex flex-col"
     >
 
+        @if ($showVariantSelector)
         <div class="flex flex-col gap-2">
         @foreach ($rows as $r)
             @php
@@ -376,6 +379,7 @@
             </button>
         @endforeach
         </div>
+        @endif
 
         {{-- подвал цен + кнопка (для карточек-списка можно оставить; для детальной страницы — убрать) --}}
         <div class="{{ $isSingleVariant ? 'mt-2' : 'mt-3' }} flex items-center justify-between">
