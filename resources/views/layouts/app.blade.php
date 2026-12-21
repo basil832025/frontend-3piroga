@@ -284,7 +284,7 @@
 <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
 @stack('scripts')
 {{-- Christmas decoration --}}
-<script src="{{ asset('christmas/christmas.js') }}?v=1.4" defer></script>
+<script src="{{ asset('christmas/christmas.js') }}?v=1.5" defer></script>
 </body>
 </html>
 
