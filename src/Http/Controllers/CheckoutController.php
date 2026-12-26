@@ -994,7 +994,7 @@ public function saveFormData(Request $request)
             $bonusAmount = $useBonus ? max(0, (float) ($mergedData['bonus_amount'] ?? 0)) : 0.0;
             $order->sale_sum = $bonusAmount;
             $giftDelta = $this->checkoutGiftDelta($gift);
-            $this->recalculateOrderShipping($order, $giftDelta);
+            $this->recalculateOrderShipping($order, $giftDelta, $mergedData);
             $order->grand_total = $this->calculatePayableTotal($order, $giftDelta);
 
             $order->save();
@@ -1005,6 +1005,12 @@ public function saveFormData(Request $request)
 }
 public function updatePromo(Request $request)
 {
+    // The promo request can reach the server before the address autosave.
+    $deliveryForm = array_replace(session('checkout.form_data', []), $request->validate([
+        'use_new_address' => 'sometimes|boolean',
+        'addr_lat' => 'nullable|numeric|between:-90,90',
+        'addr_lng' => 'nullable|numeric|between:-180,180',
+    ]));
     $client    = auth()->user();
     $selection = (string) $request->input('promo', 'none');
     $requestedCoupon = trim((string) $request->input('coupon', ''));
@@ -1026,7 +1032,7 @@ public function updatePromo(Request $request)
         $gift = $coupon ? $this->checkoutGiftPreview($order, $coupon, null) : null;
         $itemsTotal = (float) ($this->cart->info()['total_price'] ?? 0);
         $giftDelta = $this->checkoutGiftDelta($gift);
-        $this->recalculateOrderShipping($order, $giftDelta - $couponDiscount);
+        $this->recalculateOrderShipping($order, $giftDelta - $couponDiscount, $deliveryForm);
         $shipping = (float) $order->shipping_price;
         $total = max(0, $itemsTotal - $couponDiscount + $giftDelta) + $shipping;
         session(['checkout.selected_promo' => 'none', 'checkout.promo_discount' => $couponDiscount]);
@@ -1117,7 +1123,7 @@ public function updatePromo(Request $request)
     $order->self_pickup = $shippingMethod === 'pickup';
 
     $selectedAddressId = (int) ($sessionData['selected_address_id'] ?? 0);
-    if (empty($sessionData['use_new_address']) && $selectedAddressId > 0) {
+    if (empty($deliveryForm['use_new_address']) && $selectedAddressId > 0) {
         $order->client_address_id = $selectedAddressId;
     }
 
@@ -1168,7 +1174,7 @@ public function updatePromo(Request $request)
 
     $pricing->recalc($order);
     $giftDelta = $this->checkoutGiftDelta($gift);
-    $this->recalculateOrderShipping($order, $giftDelta);
+    $this->recalculateOrderShipping($order, $giftDelta, $deliveryForm);
     $order->grand_total = $this->calculatePayableTotal($order, $giftDelta);
     $order->save();
 
@@ -1357,7 +1363,7 @@ public function applyCoupon(Request $request)
 
                 $pricing = app(\App\Services\OrderPricing::class);
                 $pricing->recalc($order);
-                $this->recalculateOrderShipping($order);
+                $this->recalculateOrderShipping($order, form: session('checkout.form_data', []));
                 $order->grand_total = $this->calculatePayableTotal($order);
                 $order->save();
 
@@ -1432,7 +1438,7 @@ public function applyCoupon(Request $request)
                 if ($cartOrder) {
                     $cartOrder->adjustments()->where('type', 'coupon')->delete();
                     app(\App\Services\OrderPricing::class)->recalc($cartOrder);
-                    $this->recalculateOrderShipping($cartOrder);
+                    $this->recalculateOrderShipping($cartOrder, form: $sessionData);
                     $cartOrder->grand_total = $this->calculatePayableTotal($cartOrder);
                     $cartOrder->save();
 
@@ -2853,7 +2859,7 @@ private function calculateCheckoutPaypartsTotal(
     return max(0, round($goodsTotal + $shipping, 2));
 }
 
-private function recalculateOrderShipping(Order $order, float $goodsAdjustment = 0): void
+private function recalculateOrderShipping(Order $order, float $goodsAdjustment = 0, array $form = []): void
 {
     $shippingMethod = (string) ($order->shipping_method ?? ($order->self_pickup ? 'pickup' : 'delivery'));
 
@@ -2864,12 +2870,21 @@ private function recalculateOrderShipping(Order $order, float $goodsAdjustment =
         return;
     }
 
-    // В этом месте адрес/ID адреса могли только что измениться,
-    // поэтому принудительно перезагружаем связь, а не loadMissing.
-    $order->load('clientAddress');
+    $deliveryOrder = $order;
+    if (! empty($form['use_new_address'])) {
+        // До submit адрес ещё не сохранён. Не меняем связь и поля самого черновика.
+        $deliveryOrder = clone $order;
+        $deliveryOrder->setRelation('clientAddress', null);
+        $deliveryOrder->setAttribute('address', [
+            'latitude' => is_numeric($form['addr_lat'] ?? null) ? (float) $form['addr_lat'] : null,
+            'longitude' => is_numeric($form['addr_lng'] ?? null) ? (float) $form['addr_lng'] : null,
+        ]);
+    } else {
+        $order->load('clientAddress');
+    }
 
     $goodsTotal = max(0, round($order->resolveDeliveryBaseAmount() + $goodsAdjustment, 2));
-    $delivery = $this->deliveryCalculation->calculateDelivery($order, $goodsTotal);
+    $delivery = $this->deliveryCalculation->calculateDelivery($deliveryOrder, $goodsTotal);
     $shipping = max(0, (float) ($delivery['price'] ?? 0));
 
     $order->shipping_price = $shipping;

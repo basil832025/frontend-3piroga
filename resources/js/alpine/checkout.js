@@ -753,6 +753,9 @@ window.availablePromosComponent = function (initialSelected) {
                 },
                 body: JSON.stringify({
                     promo: this.selected,
+                    use_new_address: document.querySelector('[name="use_new_address"]')?.value === '1',
+                    addr_lat: document.getElementById('checkout-addr-lat')?.value,
+                    addr_lng: document.getElementById('checkout-addr-lng')?.value,
                     delivery_mode: delivery?.get('delivery_mode') ?? undefined,
                     delivery_date: delivery?.get('delivery_date') ?? undefined,
                     delivery_time: delivery?.get('delivery_time') ?? undefined,
@@ -811,18 +814,14 @@ window.availablePromosComponent = function (initialSelected) {
                     // re-render totals if needed
                     if (window.checkoutTotals && typeof window.checkoutTotals.setPromoDiscount === 'function') {
                         window.checkoutTotals.setPromoDiscount(Number(data.coupon_discount || 0), { skipDeliveryRecalc: true });
-                        if (data.shipping !== undefined) {
-                            window.checkoutTotals.setShipping(Number(data.shipping || 0));
-                        } else {
-                            queueUnifiedDeliveryRecalc('available-promo-change-fallback');
-                        }
                     } else if (window.checkoutTotals && typeof window.checkoutTotals.render === 'function') {
                         window.checkoutTotals.render();
-                        if (data.shipping !== undefined) {
-                            window.checkoutTotals.setShipping(Number(data.shipping || 0));
-                        } else {
-                            queueUnifiedDeliveryRecalc('available-promo-change-fallback');
-                        }
+                    }
+                    // The address may have changed while the promo request was in flight.
+                    if (document.querySelector('[name="use_new_address"]')?.value === '1' || data.shipping === undefined) {
+                        queueUnifiedDeliveryRecalc('available-promo-change');
+                    } else {
+                        window.checkoutTotals?.setShipping(Number(data.shipping || 0));
                     }
                 })
                 .catch(() => {});
@@ -1963,13 +1962,13 @@ window.recalculateCheckoutDelivery = function () {
         return;
     }
 
-    const selectedAddress = getSelectedAddressRadio(document);
+    const useNew = document.querySelector('[name="use_new_address"]')?.value === '1';
+    const selectedAddress = useNew ? null : getSelectedAddressRadio(document);
     if (selectedAddress) {
         handleSavedAddressChange(selectedAddress, token);
         return;
     }
 
-    const useNew = document.querySelector('[name="use_new_address"]')?.value === '1';
     const lat = document.getElementById('checkout-addr-lat')?.value;
     const lng = document.getElementById('checkout-addr-lng')?.value;
 
