@@ -1,18 +1,104 @@
 @extends(front_view('layouts.app'))
 
 @php
-    $seoTitle = trim((string) ($product['seo_title'] ?? ''));
-    if ($seoTitle === '') {
-        $seoTitle = trim((string) ($product['title'] ?? ''));
+    $locale = app()->getLocale();
+
+    $productTitle = trim((string) ($product['title'] ?? ''));
+
+    /*
+     * SEO-шаблони для трьох мов.
+     */
+    $seoConfig = match ($locale) {
+        'ru' => [
+            'title_full' => ' – заказать с доставкой по Киеву | Три Пирога',
+            'title_short' => ' | Три Пирога',
+            'description_full' => 'Заказывайте %s в «Три Пирога» с доставкой по Киеву. Вкусные пироги, большой выбор начинок и удобный заказ онлайн.',
+            'description_short' => '%s — доставка по Киеву. Заказывайте онлайн в «Три Пирога».',
+            'description_min' => '%s — заказать с доставкой по Киеву.',
+        ],
+
+        'en' => [
+            'title_full' => ' – Order with Delivery in Kyiv | Try Pyrohy',
+            'title_short' => ' | Three Pies',
+            'description_full' => 'Order %s from Three Pies with delivery in Kyiv. Delicious pies, a wide choice of fillings and convenient online ordering.',
+            'description_short' => '%s — delivery in Kyiv. Order online from Try Pyrohy.',
+            'description_min' => '%s — order with delivery in Kyiv.',
+        ],
+
+        default => [
+            'title_full' => ' – замовити з доставкою в Києві | Три Пироги',
+            'title_short' => ' | Три Пироги',
+            'description_full' => 'Замовляйте %s у «Три Пироги» з доставкою по Києву. Смачні пироги, великий вибір начинок і зручне замовлення онлайн.',
+            'description_short' => '%s — доставка по Києву. Замовляйте онлайн у «Три Пироги».',
+            'description_min' => '%s — замовити з доставкою по Києву.',
+        ],
+    };
+
+    /*
+     * SEO TITLE
+     * Ручне значення з адмінпанелі має пріоритет.
+     */
+    $manualSeoTitle = trim((string) ($product['seo_title'] ?? ''));
+
+    if ($manualSeoTitle !== '') {
+        $seoTitle = $manualSeoTitle;
+    } else {
+        $fullTitle = $productTitle . $seoConfig['title_full'];
+
+        if (mb_strlen($fullTitle) <= 75) {
+            $seoTitle = $fullTitle;
+        } else {
+            $seoTitle = $productTitle . $seoConfig['title_short'];
+        }
     }
-    $seoDescription = trim((string) ($product['seo_description'] ?? ''));
-    if ($seoDescription === '') {
-        $seoDescription = trim(strip_tags((string) ($product['description'] ?? '')));
+
+    /*
+     * SEO DESCRIPTION
+     * Ручне значення з адмінпанелі має пріоритет.
+     */
+    $manualSeoDescription = trim(
+        (string) ($product['seo_description'] ?? '')
+    );
+
+    if ($manualSeoDescription !== '') {
+        $seoDescription = $manualSeoDescription;
+    } else {
+        $fullDescription = sprintf(
+            $seoConfig['description_full'],
+            $productTitle
+        );
+
+        $shortDescription = sprintf(
+            $seoConfig['description_short'],
+            $productTitle
+        );
+
+        $minDescription = sprintf(
+            $seoConfig['description_min'],
+            $productTitle
+        );
+
+        if (mb_strlen($fullDescription) <= 160) {
+            $seoDescription = $fullDescription;
+        } elseif (mb_strlen($shortDescription) <= 160) {
+            $seoDescription = $shortDescription;
+        } else {
+            $seoDescription = $minDescription;
+        }
     }
-    if (mb_strlen($seoDescription) > 250) {
-        $seoDescription = rtrim(mb_substr($seoDescription, 0, 247)) . '...';
-    }
-    $seoKeywords = trim((string) ($product['seo_keywords'] ?? ''));
+
+    /*
+     * SEO KEYWORDS
+     * Залишаємо ручні значення.
+     */
+    $seoKeywords = trim(
+        (string) ($product['seo_keywords'] ?? '')
+    );
+
+    /*
+     * OG IMAGE
+     * Залишаємо головне зображення товару.
+     */
     $ogImage = (string) ($product['main_image'] ?? '');
     $ogImage = $ogImage !== '' ? $ogImage : '';
 @endphp
