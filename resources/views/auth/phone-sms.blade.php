@@ -328,7 +328,7 @@
                     this.loginPhoneSmsError = null;
 
                     try {
-                        const response = await fetch('{{ route('auth.phone-sms.send-code') }}', {
+                        const response = await window.smsFetch('{{ route('auth.phone-sms.send-code') }}', {
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/json',

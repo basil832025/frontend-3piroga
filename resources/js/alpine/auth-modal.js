@@ -455,7 +455,7 @@ export default function authModal(opts = {}) {
             fd.append('_token', await getCsrf());
 
             try {
-                const res = await fetch(this.routes.sendCode, {
+                const res = await window.smsFetch(this.routes.sendCode, {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -514,7 +514,7 @@ export default function authModal(opts = {}) {
                 fd.append('phone', this.forgot.phonePretty);
                 fd.append('_token', await getCsrf());
 
-                const res = await fetch(this.routes.pwdSendCode, {
+                const res = await window.smsFetch(this.routes.pwdSendCode, {
                     method:'POST',
                     credentials:'same-origin',
                     headers:{ 'Accept':'application/json', 'X-Requested-With':'XMLHttpRequest' },
@@ -704,7 +704,7 @@ export default function authModal(opts = {}) {
                 fd.append('phone', phoneDigits);
                 fd.append('_token', await getCsrf());
 
-                const res = await fetch(sendRoute, {
+                const res = await window.smsFetch(sendRoute, {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: { 'Accept':'application/json', 'X-Requested-With':'XMLHttpRequest' },
@@ -767,7 +767,7 @@ export default function authModal(opts = {}) {
                 fd.append('phone', phoneDigits);
                 fd.append('_token', await getCsrf());
 
-                const res = await fetch(this.routes.phoneSmsSendCode, {
+                const res = await window.smsFetch(this.routes.phoneSmsSendCode, {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },

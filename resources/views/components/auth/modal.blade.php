@@ -21,6 +21,7 @@
     $setting = Setting::first();
     $cartAuthMethod = $setting?->cart_auth_method ?? 'phone_password_sms';
 @endphp
+@include(front_view('components.auth.sms-challenge'))
 <div x-data>
 <template x-teleport="body">
 
